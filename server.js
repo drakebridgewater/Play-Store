@@ -117,6 +117,7 @@ function publicPrinter() {
 }
 function setPrinterStatus(state, message = '') {
   if (printerStatus.state === state && printerStatus.message === message) return;
+  if (printerStatus.state !== state) console.log(`${new Date().toISOString()} printer: ${printerStatus.state} -> ${state}${message && ` (${message})`}`);
   printerStatus = { state, message };
   broadcast('printer');
 }

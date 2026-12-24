@@ -94,16 +94,16 @@ function parseStatus(bytes) {
 }
 
 // One connection: ask for status, then (if there's paper) send the job. Resolves with the status.
-function talk(host, port, job, { timeout = 5000 } = {}) {
+function talkOnce(host, port, job, timeout) {
   return new Promise((resolve, reject) => {
     const sock = net.createConnection({ host, port });
     const got = [];
     let phase = 'connect';
     let waitTimer;
-    const fail = (msg) => { cleanup(); sock.destroy(); reject(new Error(msg)); };
+    const fail = (msg, retry = false) => { cleanup(); sock.destroy(); reject(Object.assign(new Error(msg), { retry })); };
     const cleanup = () => { clearTimeout(waitTimer); sock.setTimeout(0); };
-    sock.setTimeout(timeout, () => fail(phase === 'connect' ? "Can't reach the printer" : 'The printer stopped answering'));
-    sock.on('error', (e) => fail(e.code === 'ECONNREFUSED' || e.code === 'EHOSTUNREACH' || e.code === 'ENETUNREACH' ? "Can't reach the printer" : `Printer problem (${e.code || e.message})`));
+    sock.setTimeout(timeout, () => fail(phase === 'connect' ? "Can't reach the printer" : 'The printer stopped answering', phase !== 'send'));
+    sock.on('error', (e) => fail(e.code === 'ECONNREFUSED' || e.code === 'EHOSTUNREACH' || e.code === 'ENETUNREACH' ? "Can't reach the printer" : `Printer problem (${e.code || e.message})`, phase !== 'send'));
     sock.on('connect', () => {
       phase = 'status';
       sock.write(Buffer.from([DLE, 0x04, 1, DLE, 0x04, 2, DLE, 0x04, 4]));
@@ -120,6 +120,18 @@ function talk(host, port, job, { timeout = 5000 } = {}) {
       sock.end(job, () => { phase = 'done'; cleanup(); resolve(status); });
     }
   });
+}
+
+// One missed answer is not "offline": try a second time. Never once the slip is on its way, or it could print twice.
+async function talk(host, port, job, { timeout = 5000, wait = 1000 } = {}) {
+  try { return await talkOnce(host, port, job, timeout); }
+  catch (e) {
+    if (!e.retry) throw e;
+    await new Promise((r) => setTimeout(r, wait));
+    const status = await talkOnce(host, port, job, timeout);
+    console.log(`${new Date().toISOString()} printer: first try failed (${e.message}), second try worked`);
+    return status;
+  }
 }
 
 // One job at a time, in order.

@@ -7,6 +7,7 @@ export function readFile(capture) {
     inp.accept = 'image/*';
     if (capture) inp.setAttribute('capture', 'environment');
     inp.onchange = () => resolve(inp.files[0] || null);
+    inp.oncancel = () => resolve(null);
     inp.click();
   });
 }

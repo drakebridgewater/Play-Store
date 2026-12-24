@@ -243,13 +243,25 @@ export function closeModal() {
   ui.modal = null; $modal.hidden = true; $modal.innerHTML = '';
   m?.onClose?.();
 }
+// One tap, one action: tapping the same button again does nothing until the first tap is finished
+// (kids double-tap, and that used to send two orders). where = the window or screen the button is on.
+const running = new WeakMap();
+export async function runOnce(where, el, fn) {
+  const key = JSON.stringify({ ...el.dataset }); // not the element itself: redraws replace it
+  if (!running.has(where)) running.set(where, new Set());
+  const keys = running.get(where);
+  if (keys.has(key)) return;
+  keys.add(key);
+  try { await fn(); } catch (err) { toast(err.message); } finally { keys.delete(key); }
+}
 $modal.addEventListener('click', (e) => {
   if (e.target === $modal) { if (!ui.modal?.sticky) closeModal(); return; }
   const el = e.target.closest('[data-act]');
   if (!el || !ui.modal) return;
   if (el.dataset.act === 'close') { closeModal(); return; }
   if ('tap' in el.dataset && e.detail !== 0) return; // already handled on finger-down (detail 0 = keyboard)
-  Promise.resolve(ui.modal.act?.(el.dataset.act, el, e)).catch((err) => toast(err.message));
+  const m = ui.modal;
+  runOnce(m, el, () => m.act?.(el.dataset.act, el, e));
 });
 // Keys marked data-tap (the PIN pads) act the moment a finger touches them. A click needs the finger
 // to go down and up on the same button without sliding, and every key press redraws the window, so

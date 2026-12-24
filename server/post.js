@@ -152,5 +152,5 @@ module.exports = function post(ctx) {
 
   function resetPlay() { P().parcels = []; }
 
-  return { handle, publicPost, resetPlay, postage, SIZES, EXTRAS };
+  return { handle, publicPost, resetPlay };
 };

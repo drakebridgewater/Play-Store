@@ -82,11 +82,14 @@ export function viewSetup(r) {
   </div>`;
 }
 
+// base = the items as they were, so the server can tell the grown-up's changes from what kids did meanwhile.
+const draftOf = (s) => ({ ...clone(s), base: clone(s.items) });
+
 export function viewStoreEditor(id) {
   if (!ui.draft || ui.draft.id !== id) {
     const s = storeById(id);
     if (!s) return bar('Store not found', '', '#/setup');
-    ui.draft = clone(s);
+    ui.draft = draftOf(s);
     ui.dirty = false;
   }
   const d = ui.draft;
@@ -186,7 +189,7 @@ export function resetModal() {
       if (a === 'pk') { if (m.pin.length < 12) m.pin += el.dataset.k; drawModal(); return; }
       if (a === 'pk-back') { m.pin = m.pin.slice(0, -1); drawModal(); return; }
       if (a === 'pin-ok') {
-        try { await api('POST', '/api/pin', { pin: m.pin }); } catch { m.pin = ''; drawModal(); toast('That PIN is not right'); return; }
+        try { await api('POST', '/api/pin', { pin: m.pin }); } catch (e) { m.pin = ''; drawModal(); toast(e.message); return; }
         ui.pin = m.pin; ssSet('pin', ui.pin);
         m.step = 'pick'; drawModal(); return;
       }
@@ -245,10 +248,10 @@ export const setupActions = {
     try {
       await api('POST', '/api/pin', { pin: ui.pinEntry });
       ui.pin = ui.pinEntry; ssSet('pin', ui.pin);
-    } catch {
+    } catch (e) {
       document.getElementById('pinpad')?.classList.add('shake');
       await new Promise((r) => setTimeout(r, 400));
-      toast('That PIN is not right');
+      toast(e.message);
     }
     ui.pinEntry = '';
     render();
@@ -307,7 +310,7 @@ export const setupActions = {
       if (!(await askConfirm('Replace all the categories and items? Items added at the register are kept.', { yes: 'Replace', danger: true }))) return;
       const saved = await api('POST', `/api/stores/${id}/reset`, { template: key }, { pin: true });
       S.stores = S.stores.map((s) => (s.id === saved.id ? saved : s));
-      ui.draft = clone(saved); ui.dirty = false;
+      ui.draft = draftOf(saved); ui.dirty = false;
       closeModal(); render();
       toast('Fresh menu ✅');
     });
@@ -327,7 +330,7 @@ export const setupActions = {
   async 'store-save'() {
     const saved = await api('PUT', `/api/stores/${ui.draft.id}`, ui.draft, { pin: true });
     S.stores = S.stores.map((s) => (s.id === saved.id ? saved : s));
-    ui.draft = clone(saved); ui.dirty = false;
+    ui.draft = draftOf(saved); ui.dirty = false;
     render();
     toast('Saved ✅');
   },

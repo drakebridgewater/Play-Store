@@ -8,9 +8,15 @@ const LEVELS = ['easy', 'medium', 'hard'];
 const CIPHERS = ['none', 'caesar', 'backwards', 'numbers'];
 
 module.exports = function spy(ctx) {
-  const { HttpError, newId, isId, clean, clamp, cents, send, readJson, requirePin, pinOk, persist, addTxn, accountById, resolvePhoto, isPhotoPath } = ctx;
+  const { HttpError, newId, isId, clean, clamp, cents, send, readJson, requirePin, pinOk, persist, addTxn, accountById, resolvePhoto } = ctx;
   const db = () => ctx.db();
-  const S = () => { const d = db(); d.spy = { ...SPY_DEFAULTS(), ...(d.spy || {}) }; return d.spy; };
+  // Always the same object: a request that holds on to it must be changing the real thing.
+  const S = () => {
+    const def = SPY_DEFAULTS();
+    const s = (db().spy ||= {});
+    for (const k in def) s[k] ??= def[k];
+    return s;
+  };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const find = (list, id, what) => {
@@ -70,9 +76,11 @@ module.exports = function spy(ctx) {
     }
     if (clues.length < 1) throw new HttpError(400, 'A mission needs at least one clue');
     const vaultId = s.vaults.some((v) => v.id === b.vaultId) ? b.vaultId : null;
+    // Someone in the middle of it starts over if the clues they found are no longer the first ones.
+    const runs = (old?.runs || []).filter((r) => r.doneAt || (r.found.length < clues.length && r.found.every((id, i) => clues[i].id === id)));
     return {
       id: old?.id || newId(), name: clean(b.name, 40) || 'Secret Mission', emoji: clean(b.emoji, 16) || '🗺️',
-      clues, vaultId, runs: old?.runs || [], createdAt: old?.createdAt || new Date().toISOString(),
+      clues, vaultId, runs, createdAt: old?.createdAt || new Date().toISOString(),
     };
   }
 
@@ -187,11 +195,12 @@ module.exports = function spy(ctx) {
         send(res, 200, { open: true, prize: v.prize }); return true;
       }
       if (parts[4] === 'claim' && method === 'POST') {
-        // A money prize goes into one bank account, once.
+        // A money prize goes into one bank account, once. (Read the request before checking: no waiting in between.)
+        const b = await readJson(req);
         if (!v.openedAt) throw new HttpError(400, 'Open the vault first');
         if (v.prize.kind !== 'bank') throw new HttpError(400, 'This vault has no money in it');
         if (v.claimedAt) throw new HttpError(400, 'Someone already took the money');
-        const acct = accountById((await readJson(req)).accountId);
+        const acct = accountById(b.accountId);
         if (!acct) throw new HttpError(400, 'Pick a bank account');
         addTxn(acct, v.prize.amount, 'deposit', `🔐 Prize from ${v.name}`);
         v.claimedAt = new Date().toISOString();
@@ -276,5 +285,5 @@ module.exports = function spy(ctx) {
     s.records = [];
   }
 
-  return { handle, publicSpy, resetPlay, isPhotoPath };
+  return { handle, publicSpy, resetPlay };
 };

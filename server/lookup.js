@@ -4,6 +4,8 @@
 // Open Food Facts and Open Products Facts, then UPCitemdb's free trial (100 lookups a day).
 // The picture comes back as a data URL, so it is saved like any photo the kids take.
 
+const { isbn13 } = require('./codes.js');
+
 const TIMEOUT = 6000;
 const MAX_IMAGE = 2_000_000;
 const CACHE_MAX = 300;
@@ -54,14 +56,6 @@ module.exports = function lookup({ HttpError, send }) {
     const text = subjects.join(' | ');
     return SUBJECT_EMOJI.find(([re]) => re.test(text))?.[1] || null;
   };
-
-  // ISBN-10 → ISBN-13 so both kinds find the same book.
-  function isbn13(code) {
-    if (code.length === 13) return code;
-    const body = `978${code.slice(0, 9)}`;
-    const sum = [...body].reduce((a, d, i) => a + Number(d) * (i % 2 ? 3 : 1), 0);
-    return body + ((10 - (sum % 10)) % 10);
-  }
 
   async function openLibrary(isbn) {
     const d = await getJson(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);

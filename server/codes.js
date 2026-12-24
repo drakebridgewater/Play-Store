@@ -173,4 +173,11 @@ function lookup(db, raw) {
   return { code, kind: 'text', emoji: '💬', label: 'Some writing', detail: code.length > 120 ? `${code.slice(0, 120)}…` : code };
 }
 
-module.exports = { lookup, productInfo, GO };
+// ISBN-10 (older books) → ISBN-13, the number in the barcode. Anything else comes back unchanged.
+function isbn13(code) {
+  if (!/^\d{9}[\dX]$/i.test(code)) return code;
+  const body = `978${code.slice(0, 9)}`;
+  return body + productInfo(`${body}0`).check;
+}
+
+module.exports = { lookup, productInfo, isbn13, GO };

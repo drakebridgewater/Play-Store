@@ -49,7 +49,7 @@ function loadDb() {
   } catch (e) {
     if (e.code !== 'ENOENT') {
       const keep = `${DB_FILE}.corrupt-${Date.now()}`;
-      try { fs.copyFileSync(DB_FILE, keep); } catch { /* ignore */ }
+      fs.copyFileSync(DB_FILE, keep); // no copy? then stop here, or the fresh start would overwrite the only one
       console.error(`db.json unreadable (${e.message}); kept a copy at ${keep} and starting fresh`);
     }
   }
@@ -191,7 +191,17 @@ function readJson(req) {
 
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const pinMatches = (pin) => crypto.timingSafeEqual(sha(pin), sha(SETUP_PIN));
-const pinOk = (req) => pinMatches(req.headers['x-setup-pin'] || '');
+// 5 wrong PINs in a row and nobody gets to try for 30 seconds, so a script can't guess it.
+let wrongPins = 0;
+let pinWaitUntil = 0;
+function tryPin(pin) {
+  if (!pin) return false;
+  if (Date.now() < pinWaitUntil) throw new HttpError(429, 'Too many wrong PINs. Wait half a minute, then try again.', { code: 'pin-wait' });
+  if (pinMatches(pin)) { wrongPins = 0; return true; }
+  if (++wrongPins >= 5) { wrongPins = 0; pinWaitUntil = Date.now() + 30_000; }
+  return false;
+}
+const pinOk = (req) => tryPin(req.headers['x-setup-pin']);
 function requirePin(req) { if (!pinOk(req)) throw new HttpError(401, 'Grown-up PIN needed'); }
 
 function findStore(id) {
@@ -283,6 +293,23 @@ async function normStore(b, old) {
     s.items.push(await normItem(it, oldItems.get(it.id), catIds, s.categories[0].id, 'grownup'));
   }
   return s;
+}
+
+// Setup edits a copy of the store, and kids keep playing meanwhile. base = the items as that copy
+// started. Keeps sales, changes and new items made since then, unless the grown-up changed the same thing.
+function keepNewer(store, next, draft, base) {
+  const was = new Map(base.map((i) => [i.id, i]));
+  const sent = new Map(draft.map((i) => [i.id, i]));
+  const catIds = new Set(next.categories.map((c) => c.id));
+  for (const now of store.items) {
+    const old = was.get(now.id);
+    const at = next.items.findIndex((i) => i.id === now.id);
+    if (!old) { if (at < 0) next.items.push({ ...now, categoryId: catIds.has(now.categoryId) ? now.categoryId : myStuffCategory(next) }); continue; }
+    if (at < 0) continue; // the grown-up removed it
+    const mine = sent.get(now.id);
+    if (JSON.stringify(mine) === JSON.stringify(old) && catIds.has(now.categoryId)) next.items[at] = now;
+    else if ((mine.stock ?? null) === (old.stock ?? null)) next.items[at].stock = now.stock;
+  }
 }
 
 function myStuffCategory(store) {
@@ -379,16 +406,21 @@ async function chargeCard(order, cardId, pin) {
   return { owner: account.owner.name, balanceLeft: account.balance };
 }
 
-// A cancelled card order gives the money back (and takes it back out of the store's account).
+// What the Returns desk already gave back: money, and how many of line i.
+const returnedMoney = (order) => (order.refunds || []).reduce((a, r) => a + r.amount, 0);
+const returnedQty = (order, i) => (order.refunds || []).reduce((n, r) => n + r.lines.filter((l) => l.i === i).reduce((a, l) => a + l.qty, 0), 0);
+
+// A cancelled card order gives the rest of the money back (and takes it back out of the store's account).
 function refundCard(order) {
   const pw = order.paidWith;
-  if (pw?.method !== 'card' || pw.refunded) return;
+  const amount = order.total - returnedMoney(order);
+  if (pw?.method !== 'card' || !amount) return false;
   const acct = accountById(pw.accountId);
-  if (acct) addTxn(acct, order.total, 'refund', `↩️ Refund · order #${order.number}`, { orderId: order.id });
+  if (acct) addTxn(acct, amount, 'refund', `↩️ Refund · order #${order.number}`, { orderId: order.id });
   const payout = accountById(pw.payoutAccountId);
-  const take = payout ? Math.min(payout.balance, order.total) : 0;
+  const take = payout ? Math.min(payout.balance, amount) : 0;
   if (take) addTxn(payout, -take, 'refund', `↩️ Refund to ${order.customer} · order #${order.number}`, { orderId: order.id });
-  pw.refunded = true;
+  return true;
 }
 
 // Put things back on the shelf (cancelled sales, returns, restocking). Only items that count stock.
@@ -437,21 +469,24 @@ function couponDiscount(c, lines, store, subtotal) {
 function refundLines(order, wanted) {
   if (!order.paid) throw new HttpError(400, 'This order was never paid, so there is nothing to give back');
   order.refunds ||= [];
-  const back = (i) => order.refunds.reduce((n, r) => n + r.lines.filter((l) => l.i === i).reduce((a, l) => a + l.qty, 0), 0);
+  const left = (i) => order.lines[i].qty - returnedQty(order, i);
   const lines = [];
   for (const w of Array.isArray(wanted) ? wanted : []) {
     const i = Math.round(Number(w.i));
     const line = order.lines[i];
     const qty = clamp(Math.round(Number(w.qty) || 0), 0, 99);
-    if (!line || !qty) continue;
-    if (qty > line.qty - back(i)) throw new HttpError(400, `Only ${line.qty - back(i)} ${line.name} can come back`);
+    if (!line || !qty || lines.some((l) => l.i === i)) continue;
+    if (qty > left(i)) throw new HttpError(400, `Only ${left(i)} ${line.name} can come back`);
     lines.push({ i, qty, name: line.name, price: line.price });
   }
   if (!lines.length) throw new HttpError(400, 'Pick something to give back');
   const part = lines.reduce((a, l) => a + l.price * l.qty, 0);
   // What those lines really cost: their share of the total (so tax and any coupon count too).
-  const already = order.refunds.reduce((a, r) => a + r.amount, 0);
-  const amount = Math.min(order.subtotal ? Math.round((part * order.total) / order.subtotal) : 0, order.total - already);
+  // The last things to come back get whatever is left, so rounding never loses a cent.
+  // public/apps/store/returns.js shows this amount before it happens: keep the two the same.
+  const rest = order.total - returnedMoney(order);
+  const last = order.lines.every((_, i) => (lines.find((l) => l.i === i)?.qty || 0) === left(i));
+  const amount = last ? rest : Math.min(order.subtotal ? Math.round((part * order.total) / order.subtotal) : 0, rest);
   restock(db.stores.find((s) => s.id === order.storeId), lines.map((l) => ({ itemId: order.lines[l.i].itemId, qty: l.qty })));
   const pw = order.paidWith || { method: 'cash' };
   const refund = { id: newId(), at: new Date().toISOString(), lines, amount, method: pw.method === 'card' ? 'card' : 'cash' };
@@ -522,7 +557,7 @@ const Lookup = require('./server/lookup.js')({ HttpError, send });
 // 🕵️ Spy HQ routes live in server/spy.js.
 const Spy = require('./server/spy.js')({
   db: () => db, HttpError, newId, isId, clean, clamp, cents, send, readJson, requirePin, pinOk, persist,
-  addTxn, accountById, resolvePhoto, isPhotoPath,
+  addTxn, accountById, resolvePhoto,
 });
 
 async function api(req, res, url) {
@@ -641,7 +676,7 @@ async function api(req, res, url) {
   if (pathname === '/api/state' && method === 'GET') {
     return send(res, 200, {
       rev, stores: db.stores, customers: db.customers, templates: templateList(),
-      banks: db.banks, accounts: db.accounts.map(publicAccount), hub: db.hub, printer: publicPrinter(), queue: db.queue, spy: Spy.publicSpy(), qrCodes: db.qrCodes, library: Library.publicLibrary(), post: Post.publicPost(), boxOffice: BoxOffice.publicBoxOffice(),
+      banks: db.banks, accounts: db.accounts.map(publicAccount), hub: db.hub, printer: publicPrinter(), queue: db.queue, spy: Spy.publicSpy(), qrCodes: db.qrCodes.map((q) => (q.kind === 'wifi' ? { ...q, text: null } : q)), library: Library.publicLibrary(), post: Post.publicPost(), boxOffice: BoxOffice.publicBoxOffice(),
       coupons: db.coupons.map((c) => ({ ...c, label: couponLabel(c) })), checks: Checks.publicChecks(),
     });
   }
@@ -687,10 +722,11 @@ async function api(req, res, url) {
     persist('qr');
     return send(res, 201, q);
   }
-  if (parts[1] === 'qr' && parts.length === 3 && method === 'DELETE') {
+  if (parts[1] === 'qr' && parts.length === 3 && (method === 'GET' || method === 'DELETE')) {
     const q = db.qrCodes.find((x) => x.id === parts[2]);
     if (!q) throw new HttpError(404, 'That code is gone');
     if (q.kind === 'wifi') requirePin(req);
+    if (method === 'GET') return send(res, 200, q);
     db.qrCodes = db.qrCodes.filter((x) => x !== q);
     persist('qr');
     return send(res, 200, { ok: true });
@@ -730,9 +766,9 @@ async function api(req, res, url) {
 
   if (pathname === '/api/pin' && method === 'POST') {
     const b = await readJson(req);
-    if (pinMatches(b.pin || '')) return send(res, 200, { ok: true });
+    if (tryPin(b.pin)) return send(res, 200, { ok: true });
     await new Promise((r) => setTimeout(r, 600));
-    throw new HttpError(401, 'Wrong PIN');
+    throw new HttpError(401, 'That PIN is not right');
   }
 
   // ---- orders
@@ -777,15 +813,13 @@ async function api(req, res, url) {
     const tax = Math.round((taxable * store.taxRate) / 100);
     const total = taxable + tax;
     for (const [itemId, qty] of want) { const item = store.items.find((i) => i.id === itemId); if (item.stock != null) item.stock -= qty; }
-    const paid = !!b.paid;
     const now = new Date().toISOString();
     const order = {
       id: newId(), number: db.nextOrderNumber++, storeId: store.id,
       customerId: db.customers.some((c) => c.id === b.customerId) ? b.customerId : null,
       customer: clean(b.customer, 30) || 'Someone', customerEmoji: clean(b.customerEmoji, 16) || '🙂',
       customerPhoto: isPhotoPath(b.customerPhoto) ? b.customerPhoto : null,
-      lines, subtotal, discount, tax, total, paid,
-      ...(paid ? computeChange(total, b.tendered) : { tendered: null, change: null }),
+      lines, subtotal, discount, tax, total, paid: false, tendered: null, change: null,
       // Stores without a kitchen (e.g. the Tech Store) hand things over at the register.
       status: store.kitchen === false ? 'delivered' : 'new', createdAt: now, updatedAt: now,
     };
@@ -869,13 +903,12 @@ async function api(req, res, url) {
     if (method === 'GET') return send(res, 200, order);
     if (method === 'DELETE') {
       // Cancelling an open order refunds a card payment; removing a delivered one is just tidying up.
-      const refunded = order.status !== 'delivered' && order.paidWith?.method === 'card';
-      if (refunded) refundCard(order);
+      const refunded = order.status !== 'delivered' && refundCard(order);
       // A cancelled sale (not one that was handed over) puts the stock and the coupon back.
       const store = db.stores.find((s) => s.id === order.storeId);
       const cancelled = order.status !== 'delivered' || (store?.kitchen === false && !order.paid);
       if (cancelled) {
-        restock(store, order.lines.map((l) => ({ itemId: l.itemId, qty: l.qty })));
+        restock(store, order.lines.map((l, i) => ({ itemId: l.itemId, qty: l.qty - returnedQty(order, i) })));
         const c = order.discount && db.coupons.find((x) => x.id === order.discount.couponId);
         if (c && c.orderId === order.id) Object.assign(c, { usedAt: null, orderId: null });
       }
@@ -931,19 +964,24 @@ async function api(req, res, url) {
       const cat = myStuffCategory(next);
       next.items.push(...kids.map((i) => ({ ...i, categoryId: cat })));
     }
-    db.stores[db.stores.indexOf(store)] = next;
+    Object.assign(store, next);
     persist('state');
-    return send(res, 200, next);
+    return send(res, 200, store);
   }
 
   if (parts[1] === 'stores' && parts.length === 3) {
     const store = findStore(parts[2]);
     if (method === 'PUT') {
       requirePin(req);
-      const next = await normStore(await readJson(req), store);
-      db.stores[db.stores.indexOf(store)] = next;
+      const b = await readJson(req);
+      const draft = Array.isArray(b.items) ? b.items : [];
+      const base = Array.isArray(b.base) ? b.base : null;
+      const removed = (id) => base?.some((i) => i.id === id) && !store.items.some((i) => i.id === id);
+      const next = await normStore({ ...b, items: draft.filter((i) => !removed(i.id)) }, store);
+      if (base) keepNewer(store, next, draft, base);
+      Object.assign(store, next); // the same object, so a request that is still busy with this store isn't lost
       persist('state');
-      return send(res, 200, next);
+      return send(res, 200, store);
     }
     if (method === 'DELETE') {
       requirePin(req);
@@ -955,11 +993,11 @@ async function api(req, res, url) {
 
   // ---- items: anyone can add their own; items added without the PIN stay editable without it
   if (parts[1] === 'stores' && parts[3] === 'items' && parts[5] === 'stock' && parts.length === 6 && method === 'POST') {
-    const store = findStore(parts[2]);
-    const item = store.items.find((i) => i.id === parts[4]);
+    const { add } = await readJson(req);
+    const item = findStore(parts[2]).items.find((i) => i.id === parts[4]);
     if (!item) throw new HttpError(404, 'Item not found');
     if (item.stock == null) throw new HttpError(400, `${item.name} isn't counted. A grown-up can turn on stock in Setup.`, { code: 'untracked' });
-    item.stock = clamp(item.stock + clamp(Math.round(Number((await readJson(req)).add) || 1), 1, 99), 0, 999);
+    item.stock = clamp(item.stock + clamp(Math.round(Number(add) || 1), 1, 99), 0, 999);
     persist('state');
     return send(res, 200, { stock: item.stock });
   }
@@ -981,7 +1019,9 @@ async function api(req, res, url) {
       if (item.addedBy !== 'kid') requirePin(req);
       if (method === 'PUT') {
         const next = await normItem(await readJson(req), item, catIds, item.categoryId, item.addedBy);
-        store.items[store.items.indexOf(item)] = next;
+        const at = store.items.findIndex((i) => i.id === item.id); // Setup may have saved the store meanwhile
+        if (at < 0) throw new HttpError(404, 'Item not found');
+        store.items[at] = next;
         persist('state');
         return send(res, 200, next);
       }
@@ -1026,17 +1066,6 @@ async function api(req, res, url) {
       persist('state');
       return send(res, 200, { ok: true });
     }
-  }
-
-  if (pathname === '/api/customers' && method === 'PUT') {
-    requirePin(req);
-    const b = await readJson(req);
-    const old = new Map(db.customers.map((c) => [c.id, c]));
-    db.customers = (Array.isArray(b) ? b : []).slice(0, 100)
-      .map((c) => ({ id: isId(c.id) ? c.id : newId(), name: clean(c.name, 30), emoji: clean(c.emoji, 16) || '🙂', photo: old.get(c.id)?.photo || null }))
-      .filter((c) => c.name);
-    persist('state');
-    return send(res, 200, db.customers);
   }
 
   // ---- bank (pretend play, no PIN; the bank tellers are kids)

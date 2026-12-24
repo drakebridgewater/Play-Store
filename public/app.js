@@ -1,6 +1,6 @@
 // Kids Hub: tablet UI entry. Plain ES modules, no build step.
 // The home screen is a grid of apps; each app module brings its own screens (views) and button actions.
-import { $app, S, ui, esc, route, setAccent, toast, loadAll, connect, closeModal, setRenderer, sendHooks, isKidScreen, lsGet } from './lib/core.js';
+import { $app, S, ui, esc, route, setAccent, toast, loadAll, connect, closeModal, runOnce, setRenderer, sendHooks, isKidScreen, lsGet } from './lib/core.js';
 import { APPS } from './apps/registry.js';
 import { storeApp } from './apps/store/index.js';
 import { bankApp } from './apps/bank.js';
@@ -99,7 +99,7 @@ $app.addEventListener('click', (e) => {
   if (!fn) return;
   e.preventDefault();
   if ('tap' in el.dataset && e.detail !== 0) return; // already handled on finger-down
-  Promise.resolve(fn(el, e)).catch((err) => toast(err.message));
+  runOnce($app, el, () => fn(el, e));
 });
 // PIN keys (data-tap) act on finger-down so quick taps aren't lost (see the modal version in core.js).
 $app.addEventListener('pointerdown', (e) => {

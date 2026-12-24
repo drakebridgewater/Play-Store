@@ -79,7 +79,7 @@ export function viewQr() {
     <section class="panel">
       <h3>🖼️ Saved codes</h3>
       ${(S.qrCodes || []).length ? `<div class="qs-gallery">${[...S.qrCodes].reverse().map((x) => `<div class="qs-card">
-          <div class="qs-mini">${(() => { try { return qrSvg(x.text); } catch { return ''; } })()}</div>
+          <div class="qs-mini">${x.text == null ? '<span style="font-size:4rem">🔒</span>' : (() => { try { return qrSvg(x.text); } catch { return ''; } })()}</div>
           <b>${esc(x.emoji)} ${esc(x.caption || KINDS[x.kind]?.name || 'Code')}</b>
           <div class="row" style="justify-content:center"><button class="btn icon" data-act="qs-g-big" data-id="${x.id}" aria-label="Show big">🖥️</button>
             <button class="btn icon" data-act="qs-g-print" data-id="${x.id}" aria-label="Print">🖨️</button>
@@ -129,6 +129,14 @@ export function qrScan(info) {
   return true;
 }
 
+// A saved Wi-Fi card comes without its text (it holds the password): get it with the grown-up PIN.
+async function savedCode(id) {
+  const x = S.qrCodes.find((y) => y.id === id);
+  if (!x || x.text != null) return x;
+  if (!ui.pin) { toast('A grown-up needs to unlock ⚙️ Setup first 🔒'); return null; }
+  return api('GET', `/api/qr/${id}`, undefined, { pin: true });
+}
+
 export const qrActions = {
   'qs-kind'(el) {
     const q = st(); q.kind = el.dataset.k;
@@ -150,8 +158,8 @@ export const qrActions = {
   },
   'qs-read-x'() { ui.qsRead = null; render(); },
   'qs-crack'() { const r = ui.qsRead; if (r?.secret) import('../spy/cipher.js').then((m) => m.loadSecret(r.secret)); },
-  'qs-g-big'(el) { const x = S.qrCodes.find((y) => y.id === el.dataset.id); if (x) showBig(x.text, x.caption); },
-  'qs-g-print'(el) { const x = S.qrCodes.find((y) => y.id === el.dataset.id); if (x) printModal(slipFor(x.text, x.caption, x.kind === 'wifi' ? 'saved' : x.kind, null), { title: '🔳 Print QR code' }); },
+  async 'qs-g-big'(el) { const x = await savedCode(el.dataset.id); if (x) showBig(x.text, x.caption); },
+  async 'qs-g-print'(el) { const x = await savedCode(el.dataset.id); if (x) printModal(slipFor(x.text, x.caption, x.kind === 'wifi' ? 'saved' : x.kind, null), { title: '🔳 Print QR code' }); },
   async 'qs-g-del'(el) {
     const x = S.qrCodes.find((y) => y.id === el.dataset.id); if (!x) return;
     if (!(await askConfirm(`Remove “${x.caption || 'this code'}”?`, { yes: '🗑️ Remove', danger: true }))) return;

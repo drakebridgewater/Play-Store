@@ -35,6 +35,7 @@ module.exports = function checks(ctx) {
       send(res, 201, check); return true;
     }
     if (parts[2] && parts[3] === 'cash' && method === 'POST') {
+      const b = await readJson(req); // before the checks: nothing may wait between checking and paying
       const check = list().find((c) => c.id === parts[2]);
       if (!check) throw new HttpError(404, 'That check is not real 🤔');
       if (check.cashedAt) throw new HttpError(400, 'That check was already cashed', { code: 'cashed' });
@@ -42,7 +43,6 @@ module.exports = function checks(ctx) {
       const from = accountById(check.fromAccountId);
       if (!from) throw new HttpError(400, `${check.fromName}'s account is closed, so the check bounced! 🏀`, { code: 'bounced' });
       if (from.balance < check.amount) throw new HttpError(400, `Bounced! 🏀 ${check.fromName} doesn't have enough money in the bank.`, { code: 'bounced' });
-      const b = await readJson(req);
       const into = b.accountId ? accountById(b.accountId) : null;
       if (b.accountId && (!into || into.customerId !== check.toCustomerId)) throw new HttpError(400, `Put it in ${check.toName}'s own account`);
       addTxn(from, -check.amount, 'check', `🧾 Check #${check.number} to ${check.toName}`, { checkId: check.id });

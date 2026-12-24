@@ -12,10 +12,11 @@ export async function returnsModal(orderId) {
     qty: {}, refund: null, busy: false,
     left(i) { return order.lines[i].qty - back(order, i); },
     amount() {
+      // The same sum as refundLines in server.js: a share of what was really paid, and all the rest at the end.
+      const rest = order.total - (order.refunds || []).reduce((a, r) => a + r.amount, 0);
+      if (order.lines.every((_, i) => (m.qty[i] || 0) === m.left(i))) return rest;
       const part = order.lines.reduce((a, l, i) => a + l.price * (m.qty[i] || 0), 0);
-      const tax = order.subtotal ? Math.round((part * order.tax) / order.subtotal) : 0;
-      const already = (order.refunds || []).reduce((a, r) => a + r.amount, 0);
-      return Math.min(part + tax, order.total - already);
+      return Math.min(order.subtotal ? Math.round((part * order.total) / order.subtotal) : 0, rest);
     },
     render() {
       const s = storeById(order.storeId);

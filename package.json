@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "DATA_DIR=./data PORT=8089 node --watch server.js",
+    "test": "node --test",
     "icons": "node scripts/make-icons.js"
   },
   "license": "MIT"

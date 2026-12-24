@@ -105,13 +105,14 @@ export const ordersActions = {
   async 'ticket-print'(el) { printModal(await kitchenTicketSlip(orderOf(el)), { title: '🎫 Kitchen ticket' }); },
   async cancel(el) {
     const o = orderOf(el);
-    const card = o.paidWith?.method === 'card' && o.status !== 'delivered';
+    const left = o.total - (o.refunds || []).reduce((a, r) => a + r.amount, 0); // the Returns desk may have given some back
+    const card = o.paidWith?.method === 'card' && o.status !== 'delivered' && left > 0;
     const msg = o.status === 'delivered' ? `Take order #${o.number} for ${o.customer} off the list?`
-      : `Cancel order #${o.number} for ${o.customer}?${card ? ` The ${money(o.total)} goes back to their card.` : ''}`;
+      : `Cancel order #${o.number} for ${o.customer}?${card ? ` The ${money(left)} goes back to their card.` : ''}`;
     if (!(await askConfirm(msg, { yes: o.status === 'delivered' ? '🗑️ Remove' : '🗑️ Cancel order', no: 'Keep it', danger: true }))) return;
     const r = await api('DELETE', `/api/orders/${o.id}`);
     S.orders = S.orders.filter((x) => x.id !== o.id);
-    if (r.refunded) { toast(`↩️ ${money(o.total)} went back to the card`); await loadAll(); }
+    if (r.refunded) { toast(`↩️ ${money(left)} went back to the card`); await loadAll(); }
     render();
   },
 };

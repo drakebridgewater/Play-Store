@@ -21,6 +21,6 @@ export async function lookupCode(code) {
   if (r.photo) {
     try { r.photo = await shrinkPhoto(await (await fetch(r.photo)).blob(), { fit: 'contain' }); } catch { r.photo = null; }
   }
-  seen.set(code, r);
+  if (r.found) seen.set(code, r); // the server tries a not-found code again later, so ask it again
   return r;
 }

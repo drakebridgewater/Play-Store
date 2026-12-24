@@ -2,6 +2,8 @@
 // 📚 Library: books (real ones with an ISBN, or homemade ones with a printed label), loans with
 // real due dates, and optional late fines paid at the desk in play money or by debit card.
 
+const { isbn13 } = require('./codes.js');
+
 const DAY = 86_400_000;
 const DEFAULTS = () => ({ books: [], loans: [], settings: { loanDays: 7, finePerDay: 25, fineAccountId: null, autoSlips: true } });
 const MAX_BOOKS = 500;
@@ -11,10 +13,12 @@ module.exports = function library(ctx) {
   const { HttpError, newId, clean, clamp, cents, send, readJson, requirePin, persist, addTxn, accountById, resolvePhoto, checkCard } = ctx;
   const db = () => ctx.db();
   const L = () => {
-    const d = db();
-    d.library = { ...DEFAULTS(), ...(d.library || {}) };
-    d.library.settings = { ...DEFAULTS().settings, ...d.library.settings };
-    return d.library;
+    // Always the same object: a request that holds on to it must be changing the real thing.
+    const def = DEFAULTS();
+    const lib = (db().library ||= {});
+    for (const k in def) lib[k] ??= def[k];
+    for (const k in def.settings) if (lib.settings[k] === undefined) lib.settings[k] = def.settings[k];
+    return lib;
   };
 
   const openLoan = (bookId) => L().loans.find((l) => l.bookId === bookId && !l.inAt);
@@ -49,10 +53,10 @@ module.exports = function library(ctx) {
   function normBook(b, old) {
     const title = clean(b.title, 80);
     if (!title) throw new HttpError(400, 'Every book needs a title');
-    const isbn = String(b.isbn ?? old?.isbn ?? '').replace(/[^0-9X]/gi, '');
+    const isbn = isbn13(String(b.isbn ?? old?.isbn ?? '').replace(/[^0-9X]/gi, '')); // 13 digits, like the barcode
     return {
       id: old?.id || newId(), title, author: clean(b.author, 60), emoji: clean(b.emoji, 16) || '📕',
-      isbn: /^\d{10}$|^\d{13}$|^\d{9}X$/i.test(isbn) ? isbn.toUpperCase() : null,
+      isbn: /^\d{13}$/.test(isbn) ? isbn : null,
       photo: old ? old.photo : null, createdAt: old?.createdAt || new Date().toISOString(),
     };
   }
@@ -199,5 +203,5 @@ module.exports = function library(ctx) {
   // Reset play data: every book back on the shelf, no fines owed.
   function resetPlay() { L().loans = []; }
 
-  return { handle, publicLibrary, resetPlay, daysLate };
+  return { handle, publicLibrary, resetPlay };
 };

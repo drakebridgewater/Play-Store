@@ -228,4 +228,3 @@ export const spyAdminActions = {
     await api('POST', `/api/spy/vaults/${v.id}/lock`, undefined, { pin: true }); await reload(); toast('Locked again 🔒');
   },
 };
-export const spyAdminReset = () => { ui.spyAdmin = null; };

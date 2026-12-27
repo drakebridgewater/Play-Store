@@ -143,10 +143,12 @@ Pretend control rooms where nobody can lose: mistakes just bounce or beep. In th
 
 **The voice** is [Kokoro](https://github.com/remsky/Kokoro-FastAPI), an open voice model in its own container (`kokoro` in `docker-compose.yml`, address in `VOICE_URL`). A new line takes a second or two the first time, then it is kept in `/data/voice`. If the voice server is off or missing, the tablet's built-in voice speaks instead. To change the voice, edit `VOICE` in `server/speech.js`.
 - **🛩️ Plane Buttons:** 20 switches that each change a big airplane: engines, wheels, doors, slide, lights, rainbow smoke, night, snow and more.
-- **🚌 Drive:** a car, a bus and a semi truck, with gas and brake pedals, the usual switches, and some of their own (bus stop sign and ramp, unhooking the trailer, an open roof).
+- **🚌 Drive:** a car, a bus and a semi truck, with gas and brake pedals, the usual switches, and some of their own (bus stop sign and ramp, unhooking the trailer, an open roof). Each has its own engine, which revs with the speed, and its own horn.
 - **🪝 Tow Truck:** three knobs (Boom, Reach, Hook) move the hook. Lower it onto a red ring to pick up a car, a boat or an elephant, set it on the flat bed or tow it away, and **Let go**.
 
-The simulators run in the browser and save nothing else. The flying, radar and towing rules are in `public/apps/sim/flight.js`, `radar.js` and `towrules.js`, checked by `test/sim.test.js`.
+**🔔 Sound effects** at the top of every simulator is the same switch as the one on the store's Orders screen, so 🔕 also silences the new-order bell on that tablet. Drive's sounds are made in the browser by `public/apps/sim/synth.js` (no sound files); to change an engine, edit `ENGINES` in `engine.js`.
+
+The simulators run in the browser and save nothing else. The flying, radar and towing rules are in `public/apps/sim/flight.js`, `radar.js` and `towrules.js`, and the engine sums in `engine.js`, all checked by `test/sim.test.js`.
 
 ### Pictures
 Items use hand-drawn SVGs from `public/art.js` (food, drinks, electronics), or a photo, or an emoji. The **Add my item** picker lists the drawings first.

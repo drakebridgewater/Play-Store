@@ -1,6 +1,7 @@
 // 🚌 Drive: a car, a bus and a semi truck. Hold the pedals to go, and press whatever looks fun.
 import { sfx, tone, render } from '../../lib/core.js';
 import { simPage, say, pick, setHtml } from './common.js';
+import { engine, engineOff, starter, horn, air, backingBeep } from './synth.js';
 import { switches, pushes, pedal, flip, show, held, holdKey } from './toy.js';
 
 const em = (e, x, y, size, extra = '') => `<text x="${x}" y="${y}" font-size="${size}" text-anchor="middle" ${extra}>${e}</text>`;
@@ -15,7 +16,7 @@ const notes = (x, y) => `<g data-if="radio">${em('🎵', x, y, 38, 'class="dr-no
 // Drawn facing right with the road at y = 0, up is minus.
 const RIGS = {
   car: {
-    e: '🚗', name: 'Car', top: 90, horn: [[420, 420], 0.18],
+    e: '🚗', name: 'Car', top: 90, horn: { notes: [415, 523], secs: 0.2, times: 2 },
     sw: [['roof', '☀️', 'Open roof'], ['trunk', '🧳', 'Trunk'], ['window', '🪟', 'Window'], ['surf', '🏄', 'Surfing']],
     art: `${smoke(-172, -34)}<g class="dr-trunk"><path d="M-160 -100H-92V-88H-160z" fill="#b91c1c" stroke="#1e293b" stroke-width="4"/></g>${em('🧸', -124, -92, 38, 'data-if="trunk"')}
       ${em('🧒', 2, -106, 46)}${em('🐶', -52, -106, 40)}<path data-if="!window" d="M-84 -98L-56 -148H36L74 -98z" fill="#7dd3fc" opacity=".55"/>
@@ -25,7 +26,7 @@ const RIGS = {
       <g data-if="surf"><path d="M-120 -172Q0 -196 130 -172Q0 -158 -120 -172z" fill="#22d3ee" stroke="#0e7490" stroke-width="4"/></g>${lamps(178, -66, -172, -66)}${notes(110, -170)}${wheel(-100)}${wheel(104)}`,
   },
   bus: {
-    e: '🚌', name: 'Bus', top: 55, horn: [[330, 330], 0.3], wide: true,
+    e: '🚌', name: 'Bus', top: 55, horn: { notes: [311, 392], secs: 0.6 }, wide: true,
     sw: [['door', '🚪', 'Bus door'], ['stop', '🛑', 'Stop sign'], ['kneel', '⬇️', 'Kneel down'], ['inside', '💡', 'Inside lights'], ['ramp', '♿', 'Ramp']],
     art: `${smoke(-262, -26)}<path d="M-255 -28V-186Q-250 -206 -230 -206H196Q250 -204 254 -150V-28z" fill="#facc15" stroke="#1e293b" stroke-width="5"/><path d="M-255 -78H254M-255 -62H254" stroke="#1e293b" stroke-width="5"/>
       ${[0, 1, 2, 3, 4].map((i) => `<rect class="dr-win" x="${-236 + i * 72}" y="-180" width="60" height="58" rx="8"/>${em(['👧', '👴', '🐻', '👩', '🦖'][i], -206 + i * 72, -130, 42)}`).join('')}
@@ -37,7 +38,7 @@ const RIGS = {
       ${lamps(256, -56, -260, -60)}${notes(200, -226)}${wheel(-160, 34)}${wheel(66, 34)}`,
   },
   semi: {
-    e: '🚛', name: 'Semi truck', top: 45, horn: [[180, 220, 180], 0.4], wide: true,
+    e: '🚛', name: 'Semi truck', top: 45, horn: { notes: [185, 233, 277], secs: 1.1 }, wide: true,
     sw: [['doors', '📦', 'Back doors'], ['unhook', '🔗', 'Unhook trailer'], ['party', '🎄', 'Party lights'], ['bed', '🛏️', 'Bed light'], ['hood', '🔧', 'Open hood']],
     art: `<g id="dr-trailer"><rect x="-340" y="-216" width="390" height="172" rx="6" fill="#f8fafc" stroke="#1e293b" stroke-width="5"/>${em('🍌', -240, -106, 64)}<text x="-110" y="-116" font-size="42" font-weight="900" fill="#ca8a04" text-anchor="middle">BANANAS</text>
         <g data-if="doors"><rect x="-342" y="-208" width="66" height="156" fill="#1e293b"/>${em('🐵', -308, -70, 48)}${em('📦', -308, -130, 44)}<path d="M-342 -212L-390 -196V-36L-342 -48z" fill="#cbd5e1" stroke="#1e293b" stroke-width="4"/></g>
@@ -74,17 +75,20 @@ function view() {
 
 function tick(dt) {
   const gas = held('gas'); const brake = held('brake');
-  if (gas && !st.key) { st.key = true; tone([70, 90, 130], 0.25, 'sawtooth', 0.12); } // the pedal starts the engine too
+  if (gas && !st.key) { st.key = true; starter(); } // the pedal starts the engine too
   const want = gas ? (st.back ? -20 : 65) : 0;
   const rate = brake ? 60 : gas ? (Math.sign(want) === -Math.sign(v) ? 45 : 16) : 9;
+  const was = v;
   v += Math.max(-rate * dt, Math.min(rate * dt, (brake ? 0 : want) - v));
   x += v * 9 * dt;
+  if (st.key) engine(rig, v, gas); else engineOff();
+  if (brake && was && !v && rig !== 'car') air(); // big brakes let their air out when it stops
   // An unhooked trailer stays where it was left; hooking it up brings it back.
   away = st.unhook ? Math.max(-3000, Math.min(0, away - v * 9 * dt)) : Math.min(0, away + 900 * dt);
   show('dr-pic', st);
   const pic = document.getElementById('dr-pic');
   pic.classList.toggle('braking', brake);
-  if ((beat -= dt) <= 0) { beat = 0.5; if (st.back && Math.abs(v) > 1) tone([1000], 0.2, 'square'); else if (st.left || st.right || st.hazard) tone([900], 0.02, 'square'); }
+  if ((beat -= dt) <= 0) { const backing = st.back && Math.abs(v) > 1; beat = backing ? 0.9 : 0.5; if (backing) backingBeep(); else if (st.left || st.right || st.hazard) tone([900], 0.02, 'square'); }
   pic.querySelectorAll('.dr-wheel').forEach((w) => { const r = Number(w.dataset.r); const moved = w.parentNode.id === 'dr-trailer' ? x + away : x; w.setAttribute('transform', `translate(${w.dataset.x} ${-r}) rotate(${((moved / r) * 57.3 % 360).toFixed(1)})`); });
   document.getElementById('dr-trailer')?.setAttribute('transform', `translate(${away.toFixed(1)} 0)`);
   document.getElementById('dr-line').setAttribute('stroke-dashoffset', (x % 140).toFixed(1));
@@ -104,16 +108,16 @@ export const drive = {
     'dr-flip'(el) {
       const k = el.dataset.k;
       flip(st, k);
-      if (k === 'key') tone(st.key ? [70, 90, 130] : [130, 80], 0.25, 'sawtooth', 0.12);
+      if (k === 'key' && st.key) starter();
       if (k === 'radio' && st.radio) tone([523, 659, 784, 659, 523, 784, 1047], 0.16, 'triangle', 0.15);
-      if (k === 'kneel' || k === 'door') tone([900, 500], 0.12, 'sawtooth');
+      if (k === 'kneel' || k === 'door') air(0.5);
     },
     'dr-push'(el) {
       const k = el.dataset.k;
-      if (k === 'honk') tone(RIGS[rig].horn[0], RIGS[rig].horn[1], 'sawtooth', 0.2);
+      if (k === 'honk') horn(RIGS[rig].horn);
       if (k === 'talk') say(pick(TALK[rig]));
       if (k === 'sign') { sign = (sign + 1) % SIGNS.length; sfx.pop(); }
-      if (k === 'psst') tone([2400, 1900, 1400, 900], 0.09, 'sawtooth', 0.05);
+      if (k === 'psst') air();
     },
   },
 };

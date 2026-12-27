@@ -1,6 +1,6 @@
 // Shared by the simulators: the title bar, the helper line that tells (and reads out) what to do next,
 // 🎈 Free play (no helper line, no hints), speech and sharp canvases.
-import { ac, bar, lsGet, lsSet, render } from '../../lib/core.js';
+import { ac, bar, lsGet, lsSet, render, ui } from '../../lib/core.js';
 
 export const free = () => lsGet('simFree') === 'on';
 const talking = () => lsGet('simTalk') !== 'off';
@@ -55,7 +55,7 @@ export function coach(text) {
 
 // guided: false = a simulator that never tells him what to do, so it has no helper line to switch off.
 export const simPage = (cls, title, body, guided = true) => `<div class="sim ${cls} ${guided && free() ? 'free' : ''}">
-  ${bar(title, `${guided ? `<button class="btn sim-free" data-act="sim-free" aria-label="${free() ? 'Help me' : 'Free play'}">${free() ? '👉 <span>Help me</span>' : '🎈 <span>Free play</span>'}</button>` : ''}<button class="btn icon" data-act="sim-talk" aria-label="Talking ${talking() ? 'on' : 'off'}">${talking() ? '🔊' : '🔇'}</button>`, '#/sim')}
+  ${bar(title, `${guided ? `<button class="btn sim-free" data-act="sim-free" aria-label="${free() ? 'Help me' : 'Free play'}">${free() ? '👉 <span>Help me</span>' : '🎈 <span>Free play</span>'}</button>` : ''}<button class="btn icon" data-act="sound" aria-label="Sound effects ${ui.sound ? 'on' : 'off'}">${ui.sound ? '🔔' : '🔕'}</button><button class="btn icon" data-act="sim-talk" aria-label="Talking ${talking() ? 'on' : 'off'}">${talking() ? '🔊' : '🔇'}</button>`, '#/sim')}
   ${guided && !free() ? `<button class="sim-coach" data-act="sim-again" aria-label="Read it again"><span>👉</span><b id="sim-coach" aria-live="polite">${now}</b><span>🗣️</span></button>` : ''}
   ${body}</div>`;
 

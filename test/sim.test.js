@@ -77,3 +77,19 @@ test('tow truck: pick up a load, set it on the bed, drive off and drop it on the
   for (let i = 0; i < 600; i++) { t[['boom', 'long', 'cable'][i % 3]] = rnd(); if (rnd() < 0.1) letGo(t); run(0.3, Math.floor(rnd() * 3) - 1); assert.ok(t.loads.every((l) => l.y >= 0 && l.y < 400 && Number.isFinite(l.x))); }
   assert.ok(TALL > 0);
 });
+
+test('engine sounds: revs climb and drop at a gear change, and the loop has no click or silence', async () => {
+  const { ENGINES, engineLoop, revs } = await import('../public/apps/sim/engine.js');
+  for (const e of Object.values(ENGINES)) {
+    assert.equal(revs(0, e.gears), 1);
+    assert.equal(revs(-20, e.gears), revs(20, e.gears));
+    const shift = 75 / e.gears;
+    assert.ok(revs(shift - 0.1, e.gears) > 2.5 && revs(shift + 0.1, e.gears) < 1.6);
+    for (let mph = 0; mph <= 100; mph++) assert.ok(revs(mph, e.gears) >= 1 && revs(mph, e.gears) <= 2.6);
+    const loop = engineLoop({ ...e, rough: 0 }, 44100);
+    let jump = 0; for (let i = 1; i < loop.length; i++) jump = Math.max(jump, Math.abs(loop[i] - loop[i - 1]));
+    assert.ok(Math.abs(loop[0] - loop.at(-1)) <= jump);
+    const peak = loop.reduce((m, s) => Math.max(m, Math.abs(s)), 0);
+    assert.ok(peak > 0.5 && peak <= 1, `peak ${peak}`);
+  }
+});

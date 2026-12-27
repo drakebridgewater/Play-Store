@@ -555,6 +555,9 @@ const Library = require('./server/library.js')({
 // 🔎 Book and product barcode lookups live in server/lookup.js.
 const Lookup = require('./server/lookup.js')({ HttpError, send });
 
+// 🗣️ Natural voices live in server/speech.js.
+const speech = require('./server/speech.js')({ HttpError, dir: path.join(DATA_DIR, 'voice'), url: process.env.VOICE_URL });
+
 // 🕵️ Spy HQ routes live in server/spy.js.
 const Spy = require('./server/spy.js')({
   db: () => db, HttpError, newId, isId, clean, clamp, cents, send, readJson, requirePin, pinOk, persist,
@@ -691,6 +694,8 @@ async function api(req, res, url) {
     persist('hub');
     return send(res, 200, db.hub);
   }
+
+  if (pathname === '/api/speech' && method === 'GET') return speech(res, clean(url.searchParams.get('t'), 201));
 
   // What is this code? (scanner) GET /api/codes?c=KH-R-ABC123
   if (pathname === '/api/codes' && method === 'GET') {

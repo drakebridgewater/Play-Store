@@ -4,6 +4,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const http = require('node:http');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
@@ -11,6 +12,12 @@ const path = require('node:path');
 const PIN = '4821';
 const ROOT = path.join(__dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'play-store-'));
+const said = []; // what the pretend voice server was asked to say
+const voice = http.createServer(async (req, res) => {
+  let body = ''; for await (const c of req) body += c;
+  const { input } = JSON.parse(body); said.push(input);
+  res.writeHead(input === 'broken' ? 500 : 200); res.end(`mp3 of ${input}`);
+});
 let port; let child; let mom; let dad; let account; let card;
 
 const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
@@ -53,8 +60,9 @@ const order = (s, qty, extra) => ok('POST', '/api/orders', { storeId: s.id, cust
 const giveBack = async (o, qty) => (await ok('POST', `/api/orders/${o.id}/refund`, { lines: [{ i: 0, qty }] })).refund.amount;
 
 before(async () => {
+  await new Promise((r) => voice.listen(0, '127.0.0.1', r));
   port = await freePort();
-  child = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, DATA_DIR: dir, PORT: port, SETUP_PIN: PIN, PRINTER_HOST: '' }, stdio: 'inherit' });
+  child = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, DATA_DIR: dir, PORT: port, SETUP_PIN: PIN, PRINTER_HOST: '', VOICE_URL: `http://127.0.0.1:${voice.address().port}` }, stdio: 'inherit' });
   for (let i = 0; ; i++) {
     try { await state(); break; } catch (e) { if (i > 50) throw e; await new Promise((r) => setTimeout(r, 100)); }
   }
@@ -63,7 +71,7 @@ before(async () => {
   account = await ok('POST', '/api/accounts', { bankId: s.banks[0].id, customerId: mom.id, opening: 10000 });
   card = (await ok('POST', `/api/accounts/${account.id}/cards`, {})).cards[0];
 });
-after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+after(() => { child.kill(); voice.closeAllConnections(); voice.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
 test('return some, then cancel: money and stock come back once', async () => {
   const s = await chipStore();
@@ -179,6 +187,19 @@ test('an unreadable db.json that cannot be copied stops the server and is left a
   assert.equal(code, 1);
   assert.deepEqual(fs.readdirSync(d).sort(), ['db.json', 'photos']);
   fs.rmSync(d, { recursive: true });
+});
+
+test('a spoken line is made once, then kept; a broken voice server is an error the tablet can see', async () => {
+  const say = (t) => fetch(`http://127.0.0.1:${port}/api/speech?t=${encodeURIComponent(t)}`);
+  const both = await Promise.all([say('Hello!'), say('Hello!')]);
+  for (const r of [...both, await say('Hello!')]) {
+    assert.equal(r.headers.get('content-type'), 'audio/mpeg');
+    assert.equal(await r.text(), 'mp3 of Hello!');
+  }
+  assert.deepEqual(said, ['Hello!']);
+  assert.equal((await say('broken')).status, 502);
+  assert.equal((await say('')).status, 400);
+  assert.equal((await say('a'.repeat(201))).status, 400);
 });
 
 // Last: it locks the PIN for 30 seconds.

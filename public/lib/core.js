@@ -116,7 +116,7 @@ export async function api(method, url, body, { pin = false } = {}) {
 }
 
 // ------------------------------------------------------------------ sounds
-let ac;
+export let ac; // unlocked by the first tap; speech plays through it too
 document.addEventListener('pointerdown', () => {
   try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch { /* no audio */ }
 }, { passive: true });

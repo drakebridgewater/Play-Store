@@ -1,24 +1,44 @@
 // Shared by the simulators: the title bar, the helper line that tells (and reads out) what to do next,
 // speech and sharp canvases.
-import { bar, lsGet, lsSet, render } from '../../lib/core.js';
+import { ac, bar, lsGet, lsSet, render } from '../../lib/core.js';
 
 const talking = () => lsGet('simTalk') !== 'off';
 let answer = null; // a pilot or fact being read out: the helper line waits for it
 let answerEnds = 0; // …but not for long, because some tablets never say when speech ends
-export const hush = () => { answer = null; globalThis.speechSynthesis?.cancel(); };
+let speaking = null; // the line being fetched or read out
+export const hush = () => { answer = null; speaking?.src?.stop(); speaking = null; globalThis.speechSynthesis?.cancel(); };
+async function natural(words, u) {
+  const r = await fetch(`/api/speech?t=${encodeURIComponent(words)}`);
+  if (!r.ok) throw new Error('no natural voice');
+  const sound = await ac.decodeAudioData(await r.arrayBuffer());
+  if (speaking !== u) return; // something newer is being said, or talking was turned off
+  if (ac.state !== 'running') throw new Error('sound is locked');
+  const src = ac.createBufferSource();
+  src.buffer = sound; src.connect(ac.destination);
+  src.onended = () => u.onend?.();
+  u.src = src; src.start();
+}
+function builtIn(words, u) {
+  if (!globalThis.speechSynthesis) return;
+  const b = new SpeechSynthesisUtterance(words);
+  b.rate = 0.95; b.onend = () => u.onend?.();
+  u.b = b; // Chrome can drop an utterance nobody holds, and then never says it ended
+  speechSynthesis.speak(b);
+}
 function speak(text) {
-  if (!talking() || !globalThis.speechSynthesis) return null;
+  if (!talking()) return null;
   hush();
-  const u = new SpeechSynthesisUtterance(text.replace(/[\p{Extended_Pictographic}\u2190-\u21ff\ufe0f]/gu, ''));
-  u.rate = 0.95;
-  speechSynthesis.speak(u);
+  const words = text.replace(/[\p{Extended_Pictographic}\u2190-\u21ff\ufe0f]/gu, '').replace(/\s+/g, ' ').trim();
+  const u = { src: null, onend: null };
+  speaking = u;
+  natural(words, u).catch(() => { if (speaking === u) builtIn(words, u); });
   return u;
 }
 export function say(text) {
   const u = speak(text);
   if (!u) return;
   const before = now;
-  answer = u; answerEnds = Date.now() + 6000;
+  answer = u; answerEnds = Date.now() + 10000;
   u.onend = () => { if (answer !== u) return; answer = null; if (now !== before) speak(now); };
 }
 

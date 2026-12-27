@@ -12,6 +12,7 @@ services:
     environment:
       TZ: America/Los_Angeles
       SETUP_PIN: ${SETUP_PIN:-1234}     # grown-up PIN for Setup
+      VOICE_URL: http://kokoro:8880     # natural voices; without it the tablet's own voice is used
       # Receipt printer (network ESC/POS). Optional: the address can also be typed in Setup → Receipt printer.
       # PRINTER_HOST: 192.168.1.50
       # PRINTER_PORT: "9100"
@@ -38,6 +39,16 @@ services:
       #   traefik.http.routers.playstore.middlewares: authelia@docker
       # and give Authelia an access rule for this host (one_factor or two_factor). Authelia's
       # Remote-User / Remote-Name headers let a phone suggest "I'm Grandma" on 📱 My stuff.
+
+  # The voice (Kokoro, runs on the CPU, no internet needed). About 3 GB of disk and 1.5 GB of memory.
+  kokoro:
+    container_name: kokoro
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.11.0
+    restart: unless-stopped
+    cpus: 8
+    mem_limit: 4g
+    networks:
+      - proxy
 
 networks:
   proxy:

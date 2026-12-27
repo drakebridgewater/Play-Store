@@ -135,15 +135,18 @@ The cash tray has **$1, $2, $5, $10, $20, $50 and $100** bills (each its own col
 - Card PINs stay on the server and are never sent to the browser.
 
 ### 🎛️ Simulators
-Four pretend control rooms. A line at the top always says what to do next and reads it out loud (🔊 turns the talking off, 🗣️ says it again), and nobody can lose: mistakes just bounce or beep.
+Pretend control rooms where nobody can lose: mistakes just bounce or beep. In the first four, a line at the top says what to do next and reads it out loud (🔊 turns the talking off, 🗣️ says it again). **🎈 Free play** hides that line, the glowing hints and the Dino Park surprises, so he can just press things; the tablet remembers the choice. The last three never give instructions.
 - **🦖 Dino Park:** an island map with six paddocks and a tour car. Fences fail, dinosaurs get hungry or escape, and the car stops responding. Tap whatever is flashing to fix it. **⛈️ Make a storm** breaks three fences at once.
 - **✈️ Cockpit:** a whole flight in 12 steps, from starting the engine to parking. The control to use next glows. The arrow keys steer too.
 - **📡 Air Traffic Control:** a radar with four modes. In **Planes** and **Weather** he tells pilots to land, turn, climb or circle. **Ocean** and **Space** are for finding things and hearing a fact about each.
 - **💻 Super Computer:** press any keys (or tap) and it types amazing-looking code to launch a rocket, build a robot, wake a dinosaur, make a pizza or paint a rainbow. While it's open, the Bluetooth scanner is ignored.
 
 **The voice** is [Kokoro](https://github.com/remsky/Kokoro-FastAPI), an open voice model in its own container (`kokoro` in `docker-compose.yml`, address in `VOICE_URL`). A new line takes a second or two the first time, then it is kept in `/data/voice`. If the voice server is off or missing, the tablet's built-in voice speaks instead. To change the voice, edit `VOICE` in `server/speech.js`.
+- **🛩️ Plane Buttons:** 20 switches that each change a big airplane: engines, wheels, doors, slide, lights, rainbow smoke, night, snow and more.
+- **🚌 Drive:** a car, a bus and a semi truck, with gas and brake pedals, the usual switches, and some of their own (bus stop sign and ramp, unhooking the trailer, an open roof).
+- **🪝 Tow Truck:** three knobs (Boom, Reach, Hook) move the hook. Lower it onto a red ring to pick up a car, a boat or an elephant, set it on the flat bed or tow it away, and **Let go**.
 
-The simulators run in the browser and save nothing else. The flying and radar rules are in `public/apps/sim/flight.js` and `radar.js`, checked by `test/sim.test.js`.
+The simulators run in the browser and save nothing else. The flying, radar and towing rules are in `public/apps/sim/flight.js`, `radar.js` and `towrules.js`, checked by `test/sim.test.js`.
 
 ### Pictures
 Items use hand-drawn SVGs from `public/art.js` (food, drinks, electronics), or a photo, or an emoji. The **Add my item** picker lists the drawings first.

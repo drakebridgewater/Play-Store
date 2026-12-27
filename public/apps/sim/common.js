@@ -1,7 +1,8 @@
 // Shared by the simulators: the title bar, the helper line that tells (and reads out) what to do next,
-// speech and sharp canvases.
+// 🎈 Free play (no helper line, no hints), speech and sharp canvases.
 import { ac, bar, lsGet, lsSet, render } from '../../lib/core.js';
 
+export const free = () => lsGet('simFree') === 'on';
 const talking = () => lsGet('simTalk') !== 'off';
 let answer = null; // a pilot or fact being read out: the helper line waits for it
 let answerEnds = 0; // …but not for long, because some tablets never say when speech ends
@@ -45,20 +46,22 @@ export function say(text) {
 let now = ''; // what the helper line says
 export const resetCoach = () => { now = ''; };
 export function coach(text) {
-  if (text === now) return;
+  if (free() || text === now) return;
   now = text;
   const el = document.getElementById('sim-coach');
   if (el) el.textContent = text;
   if (!answer || Date.now() > answerEnds) speak(text);
 }
 
-export const simPage = (cls, title, body, right = '') => `<div class="sim ${cls}">
-  ${bar(title, `${right}<button class="btn icon" data-act="sim-talk" aria-label="Talking ${talking() ? 'on' : 'off'}">${talking() ? '🔊' : '🔇'}</button>`, '#/sim')}
-  <button class="sim-coach" data-act="sim-again" aria-label="Read it again"><span>👉</span><b id="sim-coach" aria-live="polite">${now}</b><span>🗣️</span></button>
+// guided: false = a simulator that never tells him what to do, so it has no helper line to switch off.
+export const simPage = (cls, title, body, guided = true) => `<div class="sim ${cls} ${guided && free() ? 'free' : ''}">
+  ${bar(title, `${guided ? `<button class="btn sim-free" data-act="sim-free" aria-label="${free() ? 'Help me' : 'Free play'}">${free() ? '👉 <span>Help me</span>' : '🎈 <span>Free play</span>'}</button>` : ''}<button class="btn icon" data-act="sim-talk" aria-label="Talking ${talking() ? 'on' : 'off'}">${talking() ? '🔊' : '🔇'}</button>`, '#/sim')}
+  ${guided && !free() ? `<button class="sim-coach" data-act="sim-again" aria-label="Read it again"><span>👉</span><b id="sim-coach" aria-live="polite">${now}</b><span>🗣️</span></button>` : ''}
   ${body}</div>`;
 
 export const commonActions = {
   'sim-again'() { speak(now); },
+  'sim-free'() { lsSet('simFree', free() ? 'off' : 'on'); hush(); resetCoach(); render(); },
   'sim-talk'() { lsSet('simTalk', talking() ? 'off' : 'on'); hush(); render(); speak(now); },
 };
 

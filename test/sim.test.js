@@ -56,3 +56,24 @@ test('air traffic control: commands, one plane on the runway, and nobody gets lo
   command(two, 1, 'land');
   assert.equal(command(two, 2, 'land'), ''); // runway is taken
 });
+
+test('tow truck: pick up a load, set it on the bed, drive off and drop it on the road', async () => {
+  const { newYard, stepTow, letGo, rigging, BED, TALL } = await import('../public/apps/sim/towrules.js');
+  const t = newYard(); const car = t.loads[0];
+  const run = (secs, gas = 0, until = () => false) => { const seen = []; for (let s = 0; s < secs && !until(); s += 0.02) { const e = stepTow(t, 0.02, gas); if (e) seen.push(e); } return seen; };
+  t.boom = 0.2; t.long = 1; t.cable = 0; // out over the back, hook up
+  run(20, -1, () => rigging(t).hook.x <= car.x + 3); run(1);
+  assert.equal(t.hooked, null);
+  for (; t.cable < 1 && t.hooked == null; t.cable += 0.01) run(0.02);
+  assert.equal(t.hooked, 0);
+  t.cable = 0; t.boom = 1; t.long = 0.3; run(0.1); // lift it over the bed
+  assert.ok(car.y > BED.high && car.x > t.x + BED.from && car.x < t.x + BED.to);
+  letGo(t); assert.deepEqual(run(2), ['thud']);
+  assert.ok(car.ride && car.y === BED.high);
+  const gap = car.x - t.x; run(3, 1); run(1);
+  assert.ok(Math.abs(car.x - t.x - gap) < 0.01, 'it rides along');
+  // Nothing ends up inside the truck, below the road or lost.
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 600; i++) { t[['boom', 'long', 'cable'][i % 3]] = rnd(); if (rnd() < 0.1) letGo(t); run(0.3, Math.floor(rnd() * 3) - 1); assert.ok(t.loads.every((l) => l.y >= 0 && l.y < 400 && Number.isFinite(l.x))); }
+  assert.ok(TALL > 0);
+});

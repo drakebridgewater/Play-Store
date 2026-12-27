@@ -1,7 +1,7 @@
 // 🦖 Dino Park control room: watch the island map, fix fences, feed dinosaurs and drive the tour car.
 // Things go wrong now and then, and every problem is fixed by tapping what's flashing.
 import { sfx, tone, openModal, closeModal, drawModal, toast } from '../../lib/core.js';
-import { simPage, coach, say, setHtml, rand, pick } from './common.js';
+import { simPage, coach, free, say, setHtml, rand, pick } from './common.js';
 
 const R = 58; // paddock size on the map
 const DINOS = [
@@ -81,10 +81,10 @@ function advise() {
 }
 
 function tick(dt) {
-  if ((st.next -= dt) <= 0) { st.next = rand(12, 20); trouble(); }
+  if (!free() && (st.next -= dt) <= 0) { st.next = rand(12, 20); trouble(); }
   st.storm = Math.max(0, st.storm - dt);
   for (const d of st.dinos) {
-    if (!d.fence && !d.out && (d.off += dt) > 20) { d.out = true; [d.tx, d.ty] = road(Math.atan2(d.y - 252, d.x - 300)); sfx.buzz(); }
+    if (!d.fence && !d.out && (d.off += dt) > (free() ? 2 : 20)) { d.out = true; [d.tx, d.ty] = road(Math.atan2(d.y - 252, d.x - 300)); sfx.buzz(); }
     const dx = d.tx - d.px; const dy = d.ty - d.py; const len = Math.hypot(dx, dy);
     const v = (d.out || Math.hypot(d.px - d.x, d.py - d.y) > R ? 45 : 9) * dt;
     if (len > v) { d.px += (dx / len) * v; d.py += (dy / len) * v; d.left = dx < 0; } else if (!d.out && Math.random() < dt / 2) { d.tx = d.x + rand(-26, 26); d.ty = d.y + rand(-12, 14); }
@@ -101,7 +101,7 @@ function tick(dt) {
   document.getElementById('pk-storm')?.setAttribute('opacity', st.storm ? (0.35 + 0.15 * Math.sin(st.storm * 3)).toFixed(2) : '0');
   setHtml('pk-carbox', `<span class="pk-suv ${c.lights ? 'lit' : ''}">🚙</span><b class="pk-mph">${Math.round(c.speed)} mph</b>${c.stuck ? '<button class="pk-tag bad" data-act="pk-restart">NOT RESPONDING · 🔄 Restart the car</button>'
     : out ? '<span class="pk-tag bad">DINO ON THE ROAD!</span>' : `<span class="pk-tag ok">${c.go ? 'DRIVING' : 'PARKED'}</span>`}`);
-  setHtml('pk-rows', st.dinos.map((d) => { const [cls, word, flag] = status(d); return `<button data-act="pk-tap" data-id="${d.id}"><span class="pk-tag ${cls}">${word}</span> ${d.name} ${flag}</button>`; }).join(''));
+  setHtml('pk-rows', st.dinos.map((d) => { const [cls, word, flag] = status(d); return `<button data-act="pk-row" data-id="${d.id}"><span class="pk-tag ${cls}">${word}</span> ${d.name} ${flag}</button>`; }).join(''));
   setHtml('pk-fixed', String(st.fixed));
   coach(advise());
 }
@@ -140,6 +140,13 @@ export const park = {
       if (d.out) { d.out = false; d.hungry = false; d.tx = d.x; d.ty = d.y; st.fixed++; sfx.kaching(); toast(`${d.food} Good ${d.name}! Going home.`); return; }
       if (d.hungry) { d.hungry = false; st.fixed++; sfx.pop(); toast(`${d.food} Yum! Thank you!`); return; }
       roar(d); toast(d.fact); say(d.fact);
+    },
+    // Free play: each row is a switch. Off lets the dinosaur out, on brings it home.
+    'pk-row'(el) {
+      if (!free()) { park.actions['pk-tap'](el); return; }
+      const d = st.dinos.find((x) => x.id === el.dataset.id);
+      d.fence = !d.fence; d.off = 0; d.hungry = false;
+      if (d.fence) { d.out = false; d.tx = d.x; d.ty = d.y; sfx.pop(); } else sfx.buzz();
     },
     'pk-go'() { st.car.go = !st.car.go; sfx.pop(); },
     'pk-lights'() { st.car.lights = !st.car.lights; sfx.pop(); },

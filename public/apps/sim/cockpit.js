@@ -1,7 +1,7 @@
 // ✈️ Cockpit: fly from one airport to the next. One control glows at a time and the helper line says why.
 // Chunky blue and orange switches with green lights, like his favorite board game. The rules are in flight.js.
 import { sfx, tone, toast, render } from '../../lib/core.js';
-import { simPage, coach, say, setHtml, canvas2d } from './common.js';
+import { simPage, coach, free, say, setHtml, canvas2d } from './common.js';
 import { newFlight, STEPS, advice, fly, offCourse, HIGH } from './flight.js';
 
 let f = newFlight();
@@ -65,7 +65,7 @@ function drawWindow() {
   g.fillStyle = 'rgba(20,83,45,.25)';
   for (let i = 0; i < 9; i++) { const z = i + 1 - flow; const y = deep / z / 1.4; g.fillRect(-big, horizon + y, big * 3, Math.max(1, y * 0.14)); }
   // The runway: straight ahead on the ground, or at the airport when it's time to land.
-  if (f.alt === 0 || f.step >= 8) {
+  if (f.alt === 0 || f.step >= 8 || free()) {
     const x = f.alt === 0 ? w / 2 : w / 2 + offCourse(f) * deg;
     const near = f.alt === 0 ? 1 : Math.min(1, 260 / (f.alt + 260));
     const bottom = horizon + 14 + deep * near; const wide = 14 + w * 0.42 * near; const tip = 5 + 5 * near;
@@ -100,7 +100,7 @@ function draw() {
   const [text, ctl] = advice(f);
   for (const id of ['engine', 'flaps', 'gear', 'brakes', 'lights', 'belts', 'up', 'down', 'left', 'right', 'power', 'again']) {
     const el = document.getElementById(`cp-${id}`); if (!el) continue;
-    el.classList.toggle('glow', id === ctl);
+    el.classList.toggle('glow', id === ctl && !free());
     if (el.dataset.on) { el.classList.toggle('on', f[id]); el.setAttribute('aria-pressed', f[id]); el.lastElementChild.textContent = f[id] ? el.dataset.on : el.dataset.off; }
     else if (DIR[id]) el.classList.toggle('held', !!(hold.x || hold.y) && DIR[id][0] === hold.x && DIR[id][1] === hold.y);
   }
@@ -115,6 +115,7 @@ function tick(dt) {
   if (BOUNCE[what]) { tone([180, 320, 240], 0.15, 'triangle'); toast(BOUNCE[what]); say(BOUNCE[what]); }
   else if (what === 'takeoff') { sfx.newOrder(); toast('🛫 Take-off!'); }
   else if (what === 'land') { tone([300, 200], 0.2, 'sawtooth'); toast('🛬 Touchdown! What a landing!'); }
+  else if (free()) { /* no steps to cheer for */ }
   else if (what === 'done') { sfx.kaching(); toast('🏆 Great flight, Captain!'); }
   else if (what === 'step') sfx.bell();
   draw();

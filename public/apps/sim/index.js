@@ -2,12 +2,16 @@
 // Each simulator keeps its own state in its module, so a redraw (live sync does those) never loses it.
 import { ui, bar, setAccent } from '../../lib/core.js';
 import { commonActions, hush, resetCoach } from './common.js';
+import { toyActions } from './toy.js';
 import { park } from './park.js';
 import { cockpit } from './cockpit.js';
 import { tower } from './tower.js';
 import { computer } from './computer.js';
+import { plane } from './plane.js';
+import { drive } from './drive.js';
+import { tow } from './tow.js';
 
-const SIMS = { park, cockpit, tower, computer };
+const SIMS = { park, cockpit, tower, computer, plane, drive, tow };
 
 function viewLobby() {
   setAccent('#0e7490');
@@ -30,7 +34,7 @@ for (const type of ['keydown', 'keyup']) {
 
 export const simApp = {
   views: { sim: (r) => { const s = SIMS[r.a]; if (!s) return viewLobby(); setAccent(s.color); if (s !== live) resetCoach(); return s.view(); } },
-  actions: { ...commonActions, ...park.actions, ...cockpit.actions, ...tower.actions, ...computer.actions },
+  actions: { ...commonActions, ...park.actions, ...cockpit.actions, ...tower.actions, ...computer.actions, ...toyActions, ...plane.actions, ...drive.actions, ...tow.actions },
   afterRender(r) {
     const s = (r.view === 'sim' && SIMS[r.a]) || null;
     if (live && s !== live) hush();

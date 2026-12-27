@@ -10,7 +10,7 @@ A home screen of pretend-play apps for kids. The first apps are the **Store** (m
 - **Devices:** works in any browser and is tablet-first. On Android, use Chrome ⋮ → *Add to Home screen* for a full-screen app.
 
 ## Home screen
-The home screen is a grid of app tiles (Store, Bank, People, Library, Post Office, Box Office, Spy HQ, Scanner, QR Studio, Adding Machine) with a greeting and the time. The Store tile shows a red badge with the number of open kitchen orders. The small ⚙️ in the corner opens **Setup**.
+The home screen is a grid of app tiles (Store, Bank, People, Library, Post Office, Box Office, Spy HQ, Simulators, Scanner, QR Studio, Adding Machine) with a greeting and the time. The Store tile shows a red badge with the number of open kitchen orders. The small ⚙️ in the corner opens **Setup**.
 
 In **Setup → Home screen** a grown-up can hide any app tile. A hidden app still works if you go to it another way, for example from a bookmark.
 
@@ -134,6 +134,15 @@ The cash tray has **$1, $2, $5, $10, $20, $50 and $100** bills (each its own col
 - **Refunds:** cancelling an open order that was paid by card puts the money back on the card and takes it back out of the store's account. Removing a *delivered* order is just tidying up, so there's no refund.
 - Card PINs stay on the server and are never sent to the browser.
 
+### 🎛️ Simulators
+Four pretend control rooms. A line at the top always says what to do next and reads it out loud (🔊 turns the talking off, 🗣️ says it again), and nobody can lose: mistakes just bounce or beep.
+- **🦖 Dino Park:** an island map with six paddocks and a tour car. Fences fail, dinosaurs get hungry or escape, and the car stops responding. Tap whatever is flashing to fix it. **⛈️ Make a storm** breaks three fences at once.
+- **✈️ Cockpit:** a whole flight in 12 steps, from starting the engine to parking. The control to use next glows. The arrow keys steer too.
+- **📡 Air Traffic Control:** a radar with four modes. In **Planes** and **Weather** he tells pilots to land, turn, climb or circle. **Ocean** and **Space** are for finding things and hearing a fact about each.
+- **💻 Super Computer:** press any keys (or tap) and it types amazing-looking code to launch a rocket, build a robot, wake a dinosaur, make a pizza or paint a rainbow. While it's open, the Bluetooth scanner is ignored.
+
+The simulators run in the browser and save nothing. The flying and radar rules are in `public/apps/sim/flight.js` and `radar.js`, checked by `test/sim.test.js`.
+
 ### Pictures
 Items use hand-drawn SVGs from `public/art.js` (food, drinks, electronics), or a photo, or an emoji. The **Add my item** picker lists the drawings first.
 
@@ -155,7 +164,7 @@ Typical flow: take everyone's orders on the tablet → run to his room → open 
 - **Update:** replace the files, then run `docker compose up -d --build`. Your data is untouched.
 - **Reset:** use **Reset play data** (🧹 on the Orders screen or in Setup) to clear orders, bank money, accounts, kid-added items or people. For a full wipe, stop the container and delete `db.json`. Setup also has "Clear delivered orders".
 - **Dev:** `npm run dev` serves on :8089 with data in `./data`. `npm run icons` redraws the PNG icons. `npm test` checks the money, stock and library rules on a temporary copy.
-- **Code layout:** `server.js` is the API. In the browser, `public/app.js` draws the home screen and routes to the apps. Shared helpers (state, server calls, sounds, modals, printing, scanning) are in `public/lib/`, and each app is in `public/apps/` (`store/`, `library/`, `post/`, `tickets/` for the Box Office, `checks.js`, `spy/`, `tools/` for Scanner, QR Studio and Adding Machine, `bank.js`, `people.js`, `setup.js`). The list of home-screen tiles is `public/apps/registry.js`. `public/art.js` (drawings) and `public/slip.js` (receipt layout) are shared with the server; `server/printer.js` turns slips into ESC/POS and `server/codes.js` looks up scanned codes; `server/lookup.js` looks up real books and products online, `server/library.js`, `server/post.js`, `server/boxoffice.js`, `server/checks.js` and `server/spy.js` have the Library, Post Office, Box Office, checks and Spy HQ routes. `public/lib/camscan.js` is the camera scanner (it feeds codes into the same path as the Bluetooth scanner in `public/lib/scan.js`; on browsers without a built-in `BarcodeDetector` it loads `public/vendor/barcode-detector.js` and `zxing_reader.wasm`, the only third-party code, see `public/vendor/LICENSES.txt`). `public/lib/paybox.js` is the shared pay window (cash or card) the Library and Post Office use.
+- **Code layout:** `server.js` is the API. In the browser, `public/app.js` draws the home screen and routes to the apps. Shared helpers (state, server calls, sounds, modals, printing, scanning) are in `public/lib/`, and each app is in `public/apps/` (`store/`, `library/`, `post/`, `tickets/` for the Box Office, `checks.js`, `spy/`, `tools/` for Scanner, QR Studio and Adding Machine, `bank.js`, `people.js`, `sim/` for the Simulators, `setup.js`). The list of home-screen tiles is `public/apps/registry.js`. `public/art.js` (drawings) and `public/slip.js` (receipt layout) are shared with the server; `server/printer.js` turns slips into ESC/POS and `server/codes.js` looks up scanned codes; `server/lookup.js` looks up real books and products online, `server/library.js`, `server/post.js`, `server/boxoffice.js`, `server/checks.js` and `server/spy.js` have the Library, Post Office, Box Office, checks and Spy HQ routes. `public/lib/camscan.js` is the camera scanner (it feeds codes into the same path as the Bluetooth scanner in `public/lib/scan.js`; on browsers without a built-in `BarcodeDetector` it loads `public/vendor/barcode-detector.js` and `zxing_reader.wasm`, the only third-party code, see `public/vendor/LICENSES.txt`). `public/lib/paybox.js` is the shared pay window (cash or card) the Library and Post Office use.
 - **Risk:** an isolated container with no network or HA changes. Rolling back means `docker compose down`.
 
 ## API (for HA / scripts later)

@@ -66,6 +66,7 @@ function finish() {
 
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (document.querySelector('[data-all-keys]')) return; // the Super Computer: mashing keys isn't a scan
   const now = performance.now();
   if (e.key === 'Enter' || e.key === 'Tab') {
     if (buf.length >= MIN && fast() && now - times.at(-1) <= maxGap()) {

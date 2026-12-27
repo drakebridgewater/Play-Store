@@ -10,7 +10,7 @@ const KINDS = {
   link: { e: '🔗', name: 'Open an app' }, wifi: { e: '📶', name: 'Wi-Fi (grown-ups)' },
 };
 const LINKS = [['store', '🏪 Store'], ['bank', '🏦 Bank'], ['people', '🙂 People'], ['library', '📚 Library'], ['post', '📦 Post Office'], ['tickets', '🎟️ Box Office'], ['carrier', '🚚 Mail bag'], ['spy', '🕵️ Spy HQ'], ['cipher', '🌀 Cipher Lab'], ['codebreaker', '🔢 Code Breaker'],
-  ['missions', '🗺️ Missions'], ['vault', '🔐 Vaults'], ['serving', '📣 Now Serving'], ['scanner', '🔍 Scanner'], ['qr', '🔳 QR Studio'], ['calc', '🧮 Adding Machine'], ['home', '🏠 Home screen']];
+  ['missions', '🗺️ Missions'], ['vault', '🔐 Vaults'], ['serving', '📣 Now Serving'], ['scanner', '🔍 Scanner'], ['qr', '🔳 QR Studio'], ['calc', '🧮 Adding Machine'], ['sim', '🎛️ Simulators'], ['home', '🏠 Home screen']];
 const EMOJI = ['😀', '😂', '🥰', '😎', '🤪', '🥳', '😺', '🐶', '🦄', '🐉', '🦖', '🐙', '🌈', '⭐', '🔥', '❤️', '💩', '👻', '👽', '🤖', '🍕', '🍦', '🍩', '🎂', '⚽', '🚀', '🎉', '🎁', '👑', '💎', '🏆', '👋'];
 
 const st = () => (ui.qs ||= { kind: 'message', text: 'Hello from the Kids Hub!', caption: '', cipher: 'caesar', shift: 3, link: 'spy', ssid: '', pass: '' });

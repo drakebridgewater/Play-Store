@@ -10,7 +10,7 @@ const GO = {
   store: ['#/store', '🏪', 'the Store'], bank: ['#/bank', '🏦', 'the Bank'], people: ['#/people', '🙂', 'People'],
   spy: ['#/spy', '🕵️', 'Spy HQ'], cipher: ['#/spy/cipher', '🌀', 'the Cipher Lab'], codebreaker: ['#/spy/codebreaker', '🔢', 'Code Breaker'],
   missions: ['#/spy/missions', '🗺️', 'Missions'], vault: ['#/spy/vault', '🔐', 'the Vaults'], serving: ['#/serving', '📣', 'Now Serving'],
-  library: ['#/library', '📚', 'the Library'], tickets: ['#/tickets', '🎟️', 'the Box Office'], post: ['#/post', '📦', 'the Post Office'], carrier: ['#/post/carrier', '🚚', 'the mail bag'], scanner: ['#/scanner', '🔍', 'the Scanner'], qr: ['#/qr', '🔳', 'QR Studio'], calc: ['#/calc', '🧮', 'the Adding Machine'], home: ['#/', '🏠', 'the home screen'],
+  library: ['#/library', '📚', 'the Library'], tickets: ['#/tickets', '🎟️', 'the Box Office'], post: ['#/post', '📦', 'the Post Office'], carrier: ['#/post/carrier', '🚚', 'the mail bag'], scanner: ['#/scanner', '🔍', 'the Scanner'], qr: ['#/qr', '🔳', 'QR Studio'], calc: ['#/calc', '🧮', 'the Adding Machine'], sim: ['#/sim', '🎛️', 'the Simulators'], home: ['#/', '🏠', 'the home screen'],
 };
 
 // Real product barcodes: EAN-13, UPC-A, EAN-8 (and ISBN, which is EAN-13 starting 978/979).

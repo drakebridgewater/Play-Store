@@ -12,11 +12,12 @@ import { libraryApp } from './apps/library/index.js';
 import { postApp } from './apps/post/index.js';
 import { ticketsApp } from './apps/tickets/index.js';
 import { meApp } from './apps/me.js';
+import { simApp } from './apps/sim/index.js';
 import { setScanHandler, scanChip, scanned } from './lib/scan.js';
 import './lib/camscan.js'; // 📷 the camera scanner button
 import { printer, statusLine } from './lib/print.js';
 
-const MODULES = { store: storeApp, bank: bankApp, people: peopleApp, library: libraryApp, post: postApp, tickets: ticketsApp, me: meApp, spy: spyApp, tools: toolsApp, setup: setupApp };
+const MODULES = { store: storeApp, bank: bankApp, people: peopleApp, library: libraryApp, post: postApp, tickets: ticketsApp, me: meApp, spy: spyApp, sim: simApp, tools: toolsApp, setup: setupApp };
 
 // Every route name ("cashier", "bank", …) maps to the app that draws it; every data-act to its handler.
 const VIEWS = {};
